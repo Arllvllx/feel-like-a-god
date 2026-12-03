@@ -1,10 +1,18 @@
 """Run the webcam-based Mark 85 repulsor and arc-reactor HUD."""
 
+import math
 import time
 
 import cv2
 
-from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, PALETTES, WINDOW_NAME
+from config import (
+    CAMERA_HEIGHT,
+    CAMERA_INDEX,
+    CAMERA_WIDTH,
+    PALETTES,
+    REALITY_BEND_TRANSITION_SPEED,
+    WINDOW_NAME,
+)
 from effects import ClapPaletteSelector, HudEffects
 from hud_renderer import (
     apply_reality_bend,
@@ -32,6 +40,7 @@ def main() -> None:
     palette_selector = ClapPaletteSelector()
     tutorial_visible = True
     reality_bend_enabled = False
+    reality_bend_progress = 0.0
     previous_time = time.perf_counter()
     smoothed_fps = 0.0
 
@@ -50,6 +59,11 @@ def main() -> None:
             smoothed_fps = instant_fps if smoothed_fps == 0 else (
                 smoothed_fps * 0.9 + instant_fps * 0.1
             )
+            target_bend = 1.0 if reality_bend_enabled else 0.0
+            bend_blend = 1.0 - math.exp(-REALITY_BEND_TRANSITION_SPEED * dt)
+            reality_bend_progress += (
+                target_bend - reality_bend_progress
+            ) * bend_blend
 
             hands = tracker.process(frame)
             current_ids = set()
@@ -64,16 +78,22 @@ def main() -> None:
 
             palette_selector.update(hands, dt)
             palette = PALETTES[palette_selector.selected]
-            if reality_bend_enabled and hands:
+            if reality_bend_progress > 0.001 and hands:
                 primary_hand = max(hands, key=lambda hand: hand.palm_size)
                 frame = apply_reality_bend(
-                    frame, primary_hand.center, primary_hand.palm_size, now
+                    frame,
+                    primary_hand.center,
+                    primary_hand.palm_size,
+                    now,
+                    reality_bend_progress,
                 )
 
             dominant_state = "NO TARGET"
             for hand in hands:
                 effects = effects_by_hand[hand.handedness]
-                frame = draw_hud(frame, hand, effects, palette)
+                frame = draw_hud(
+                    frame, hand, effects, palette, reality_bend_progress
+                )
                 if (
                     dominant_state == "NO TARGET"
                     or effects.state == "DISCHARGE"

@@ -14,6 +14,7 @@ from config import (
     PANEL_BG,
     REALITY_BEND_MAX_RADIUS,
     REALITY_BEND_MIN_RADIUS,
+    REALITY_BEND_PALM_RADIUS_SCALE,
     REALITY_BEND_RADIUS_SCALE,
     REALITY_BEND_SPEED,
     REALITY_BEND_STRENGTH,
@@ -31,8 +32,12 @@ def apply_reality_bend(
     center: tuple[int, int],
     palm_size: float,
     elapsed: float,
+    strength: float = 1.0,
 ) -> np.ndarray:
     """Apply a subtle animated refraction to a small area around the palm."""
+    if strength <= 0:
+        return frame
+
     height, width = frame.shape[:2]
     radius = int(
         max(
@@ -56,7 +61,11 @@ def apply_reality_bend(
     normalized_radius = distance / radius
     envelope = np.clip(1.0 - normalized_radius, 0.0, 1.0) ** 2
     phase = elapsed * REALITY_BEND_SPEED
-    ripple = np.sin(normalized_radius * 18.0 - phase) * REALITY_BEND_STRENGTH
+    ripple = (
+        np.sin(normalized_radius * 18.0 - phase)
+        * REALITY_BEND_STRENGTH
+        * strength
+    )
     safe_distance = np.maximum(distance, 1.0)
     map_x = local_center_x + dx + (dx / safe_distance) * ripple * envelope
     map_y = local_center_y + dy + (dy / safe_distance) * ripple * envelope
@@ -180,22 +189,37 @@ def _draw_shockwaves(image, center, base_radius, effects, thickness, palette):
 
 
 def draw_hud(
-    frame, hand: PalmData, effects: HudEffects, palette=PALETTES[0]
+    frame,
+    hand: PalmData,
+    effects: HudEffects,
+    palette=PALETTES[0],
+    reality_bend: float = 0.0,
 ) -> np.ndarray:
     """Blend a translucent HUD over the camera frame and return the result."""
     overlay = np.zeros_like(frame)
     glow = np.zeros_like(frame)
 
+    base_radius = max(
+        MIN_HUD_RADIUS,
+        min(MAX_HUD_RADIUS, hand.palm_size * HUD_RADIUS_PALM_SCALE),
+    )
+    palm_radius = max(12, hand.palm_size * REALITY_BEND_PALM_RADIUS_SCALE)
+    transition = max(0.0, min(1.0, reality_bend))
+    transition = transition * transition * (3.0 - 2.0 * transition)
     radius = int(
-        max(
-            MIN_HUD_RADIUS,
-            min(MAX_HUD_RADIUS, hand.palm_size * HUD_RADIUS_PALM_SCALE),
-        )
+        base_radius * (1.0 - transition) + palm_radius * transition
+    )
+    radius = int(
+        radius
         * (0.83 + effects.assembly_progress * 0.17)
         * (1.0 + effects.charge_level * 0.16)
     )
     center = hand.center
-    thickness = max(1, min(4, round(hand.palm_size / 42)))
+    base_thickness = max(1, min(4, round(hand.palm_size / 42)))
+    compact_thickness = max(1, min(2, round(hand.palm_size / 75)))
+    thickness = round(
+        base_thickness * (1.0 - transition) + compact_thickness * transition
+    )
 
     if effects.state == "CHARGING":
         core_color = tuple(

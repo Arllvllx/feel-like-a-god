@@ -48,7 +48,8 @@ Show one or two hands in view and press `q` or `Esc` to quit.
   hands' approach speed and palm-relative distance, with a cooldown to prevent
   accidental repeated changes. No sound module or microphone access is needed.
 - **REALITY BEND:** Press `j` to toggle a subtle, animated liquid-like
-  refraction around the tracked palm. Press `j` again to turn it off.
+  refraction around the tracked palm. HUD rings smoothly contract to fit within
+  the palm as the effect fades in, then expand smoothly when it fades out.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
