@@ -13,6 +13,12 @@ from config import (
     PINCH_RELEASE_RATIO,
     PINCH_START_RATIO,
     PALETTES,
+    PULL_RECTANGLE_CLOSE_RATIO,
+    PULL_RECTANGLE_COOLDOWN,
+    PULL_RECTANGLE_DURATION,
+    PULL_RECTANGLE_MAX_GESTURE_TIME,
+    PULL_RECTANGLE_MIN_SPEED,
+    PULL_RECTANGLE_OPEN_RATIO,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
     CLAP_COOLDOWN,
@@ -161,3 +167,72 @@ class ClapPaletteSelector:
 
         self.previous_separation = separation
         return self.selected
+
+
+@dataclass
+class PullRectangleEffect:
+    """Show a short-lived portal when two index fingertips pull apart."""
+
+    elapsed: float = 0.0
+    cooldown_remaining: float = 0.0
+    close_started: float | None = None
+    close_distance: float = 0.0
+    endpoints: tuple[tuple[int, int], tuple[int, int]] | None = None
+    palm_size: float = 0.0
+    age: float = 0.0
+
+    def update(self, hands, dt: float) -> None:
+        dt = max(0.0, min(dt, 0.1))
+        self.elapsed += dt
+        self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
+        if self.endpoints is not None:
+            self.age += dt
+            if self.age >= PULL_RECTANGLE_DURATION:
+                self.endpoints = None
+
+        if len(hands) != 2:
+            self.close_started = None
+            return
+
+        first, second = sorted(hands, key=lambda hand: hand.center[0])
+        first_tip = first.fingertips["index"]
+        second_tip = second.fingertips["index"]
+        average_palm_size = (first.palm_size + second.palm_size) / 2.0
+        if average_palm_size <= 0:
+            self.close_started = None
+            return
+
+        distance_ratio = math.dist(first_tip, second_tip) / average_palm_size
+        if distance_ratio <= PULL_RECTANGLE_CLOSE_RATIO:
+            if self.close_started is None:
+                self.close_started = self.elapsed
+                self.close_distance = distance_ratio
+            return
+
+        if self.close_started is not None:
+            gesture_duration = self.elapsed - self.close_started
+            distance_change = distance_ratio - self.close_distance
+            pull_speed = distance_change / max(gesture_duration, 1e-6)
+            if (
+                PULL_RECTANGLE_OPEN_RATIO <= distance_ratio
+                and gesture_duration <= PULL_RECTANGLE_MAX_GESTURE_TIME
+                and pull_speed >= PULL_RECTANGLE_MIN_SPEED
+                and self.cooldown_remaining <= 0
+            ):
+                self.endpoints = (first_tip, second_tip)
+                self.palm_size = average_palm_size
+                self.age = 0.0
+                self.cooldown_remaining = PULL_RECTANGLE_COOLDOWN
+            self.close_started = None
+
+    @property
+    def visible(self) -> bool:
+        return self.endpoints is not None and self.age < PULL_RECTANGLE_DURATION
+
+    @property
+    def opacity(self) -> float:
+        if not self.visible:
+            return 0.0
+        fade_in = min(1.0, self.age / 0.16)
+        fade_out = min(1.0, (PULL_RECTANGLE_DURATION - self.age) / 0.3)
+        return min(fade_in, fade_out)

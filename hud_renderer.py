@@ -19,7 +19,7 @@ from config import (
     REALITY_BEND_SPEED,
     REALITY_BEND_STRENGTH,
 )
-from effects import HudEffects
+from effects import HudEffects, PullRectangleEffect
 from tracker import PalmData
 
 
@@ -186,6 +186,90 @@ def _draw_shockwaves(image, center, base_radius, effects, thickness, palette):
             _draw_poly(
                 image, center, radius, 6, 30 + progress * 30, color, thickness
             )
+
+
+def draw_pull_rectangle(
+    frame: np.ndarray,
+    effect: PullRectangleEffect,
+    palette=PALETTES[0],
+) -> np.ndarray:
+    """Draw a subtle, theme-colored portal stretched between index fingers."""
+    if not effect.visible or effect.endpoints is None:
+        return frame
+
+    first, second = effect.endpoints
+    dx = second[0] - first[0]
+    dy = second[1] - first[1]
+    width = math.hypot(dx, dy)
+    if width < 2:
+        return frame
+
+    opening = min(1.0, effect.age / 0.2)
+    height = max(24.0, effect.palm_size * 1.15) * opening
+    perpendicular_x = -dy / width * height / 2.0
+    perpendicular_y = dx / width * height / 2.0
+    corners = np.array(
+        [
+            [round(first[0] + perpendicular_x), round(first[1] + perpendicular_y)],
+            [round(second[0] + perpendicular_x), round(second[1] + perpendicular_y)],
+            [round(second[0] - perpendicular_x), round(second[1] - perpendicular_y)],
+            [round(first[0] - perpendicular_x), round(first[1] - perpendicular_y)],
+        ],
+        dtype=np.int32,
+    )
+
+    overlay = frame.copy()
+    fill_color = tuple(int(channel * 0.55) for channel in palette["core"])
+    cv2.fillConvexPoly(overlay, corners, fill_color, cv2.LINE_AA)
+    fill_alpha = 0.12 * effect.opacity
+    cv2.addWeighted(overlay, fill_alpha, frame, 1.0 - fill_alpha, 0, frame)
+    frame_color = _scaled_color(palette["bright"], 0.75 * effect.opacity)
+    cv2.polylines(
+        frame,
+        [corners],
+        True,
+        frame_color,
+        1,
+        cv2.LINE_AA,
+    )
+
+    corner_length = max(6, min(18, round(min(width, height) * 0.18)))
+    for index, corner in enumerate(corners):
+        previous = corners[(index - 1) % 4]
+        following = corners[(index + 1) % 4]
+        previous_vector = previous - corner
+        following_vector = following - corner
+        previous_length = max(1.0, float(np.linalg.norm(previous_vector)))
+        following_length = max(1.0, float(np.linalg.norm(following_vector)))
+        previous_end = corner + (previous_vector / previous_length * corner_length).astype(int)
+        following_end = corner + (following_vector / following_length * corner_length).astype(int)
+        cv2.line(
+            frame,
+            tuple(corner),
+            tuple(previous_end),
+            frame_color,
+            2,
+            cv2.LINE_AA,
+        )
+        cv2.line(
+            frame,
+            tuple(corner),
+            tuple(following_end),
+            frame_color,
+            2,
+            cv2.LINE_AA,
+        )
+
+    center = tuple(np.mean(corners, axis=0).astype(int))
+    cv2.circle(
+        frame,
+        center,
+        2,
+        _scaled_color(palette["bright"], effect.opacity),
+        -1,
+        cv2.LINE_AA,
+    )
+    return frame
 
 
 def draw_hud(
@@ -435,7 +519,7 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     """Draw the gesture cheat sheet along the bottom edge of the frame."""
     height, width = frame.shape[:2]
     panel_width = min(680, width - 24)
-    panel_height = 106
+    panel_height = 126
     left = (width - panel_width) // 2
     top = height - panel_height - 14
     panel = frame.copy()
@@ -493,6 +577,16 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
         font,
         0.40,
         palette["core"],
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        "INDEX FINGERS TOGETHER -> PULL APART: RECTANGLE",
+        (left + 14, top + 114),
+        font,
+        0.36,
+        palette["bright"],
         1,
         cv2.LINE_AA,
     )

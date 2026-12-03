@@ -13,11 +13,12 @@ from config import (
     REALITY_BEND_TRANSITION_SPEED,
     WINDOW_NAME,
 )
-from effects import ClapPaletteSelector, HudEffects
+from effects import ClapPaletteSelector, HudEffects, PullRectangleEffect
 from hud_renderer import (
     apply_reality_bend,
     draw_hud,
     draw_no_target,
+    draw_pull_rectangle,
     draw_telemetry,
     draw_tutorial,
 )
@@ -38,6 +39,7 @@ def main() -> None:
 
     effects_by_hand: dict[str, HudEffects] = {}
     palette_selector = ClapPaletteSelector()
+    pull_rectangle = PullRectangleEffect()
     tutorial_visible = True
     reality_bend_enabled = False
     reality_bend_progress = 0.0
@@ -77,6 +79,7 @@ def main() -> None:
                 del effects_by_hand[hand_id]
 
             palette_selector.update(hands, dt)
+            pull_rectangle.update(hands, dt)
             palette = PALETTES[palette_selector.selected]
             if reality_bend_progress > 0.001 and hands:
                 primary_hand = max(hands, key=lambda hand: hand.palm_size)
@@ -101,6 +104,7 @@ def main() -> None:
                 ):
                     dominant_state = effects.state
 
+            frame = draw_pull_rectangle(frame, pull_rectangle, palette)
             if not hands:
                 frame = draw_no_target(frame)
             frame = draw_telemetry(frame, dominant_state, smoothed_fps, palette)

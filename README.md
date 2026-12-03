@@ -50,6 +50,9 @@ Show one or two hands in view and press `q` or `Esc` to quit.
 - **REALITY BEND:** Press `j` to toggle a subtle, animated liquid-like
   refraction around the tracked palm. HUD rings smoothly contract to fit within
   the palm as the effect fades in, then expand smoothly when it fades out.
+- **PULL RECTANGLE:** Bring both index fingertips close together, then quickly
+  pull them apart. A soft, theme-colored rectangle briefly forms between them.
+  The gesture has a cooldown to avoid repeated triggers.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
