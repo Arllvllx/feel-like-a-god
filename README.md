@@ -1,30 +1,36 @@
 # Mark 85 Nanotech Repulsor & Arc Reactor HUD
 
-A real-time webcam hand tracker with a procedural Iron Man-inspired HUD. The
-hand-anchored rings, reactor geometry, glow, telemetry, and repulsor shockwaves
-are drawn with OpenCV and NumPy; no image or font assets are used.
+> A Python 3.12 webcam hand-tracking HUD with gesture-controlled effects,
+> procedural OpenCV graphics, and local camera processing.
+
+[![CI](https://github.com/Arllvllx/arlls-hand-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Arllvllx/arlls-hand-tracker/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+The hand-anchored rings, reactor geometry, glow, telemetry, and repulsor
+shockwaves are drawn with OpenCV and NumPy; no image or font assets are used.
 
 ## Requirements
 
 - Python 3.12
 - A webcam, with camera permission enabled for your terminal or Python on macOS
 
-## Setup
+## Quick start (macOS/Linux)
 
-Create and activate a virtual environment, then install the dependencies.
-`requirements.txt` pins MediaPipe to `0.10.21` for the classic
-`mp.solutions.hands` API:
+With Python 3.12 installed, create an environment, install dependencies, and
+launch the app with one command:
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+python3.12 -m venv .venv && \
+  .venv/bin/python -m pip install -r requirements.txt && \
+  .venv/bin/python main.py
 ```
 
-## Run
+On Windows, run these from PowerShell:
 
 ```bash
-python main.py
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
 The original entry point still works:
@@ -33,7 +39,11 @@ The original entry point still works:
 python "hand tracker.py"
 ```
 
-Show one or two hands in view and press `q` or `Esc` to quit.
+Show one or two hands in view and press `q` or `Esc` to quit. On macOS, grant
+camera access to the terminal or Python process if prompted.
+
+The app processes webcam frames locally and does not upload them. This is a
+desktop webcam project; it does not currently have a browser-hosted live demo.
 
 ## Gesture guide
 
@@ -42,23 +52,41 @@ Show one or two hands in view and press `q` or `Esc` to quit.
   gauge rises, and energy conduits connect your fingertips to the palm.
 - **DISCHARGE:** Hold a closed fist briefly, then open it to at least three
   extended fingers. A repulsor shockwave fires; a short cooldown prevents
-  repeated blasts. A quick thumb-index pinch and release is also supported.
+  repeated blasts.
 - **COLOR PALETTES:** Bring both hands together in a quick clap to cycle
   through Arc Cyan, Crimson, Emerald, and Violet. The clap is detected from the
   hands' approach speed and palm-relative distance, with a cooldown to prevent
   accidental repeated changes. No sound module or microphone access is needed.
-- **REALITY BEND:** Press `j` to toggle a subtle, animated liquid-like
-  refraction around the tracked palm. HUD rings smoothly contract to fit within
-  the palm as the effect fades in, then expand smoothly when it fades out.
-- **PULL RECTANGLE:** Bring both index fingertips close together, then quickly
-  pull them apart. A soft, theme-colored rectangle briefly forms between them.
-  The gesture has a cooldown to avoid repeated triggers.
+- **REALITY BEND:** Press `j` to toggle a high-tech phase field around the
+  tracked palm, with gentle refraction, rotating scan arcs, perimeter ticks,
+  and corner brackets. HUD rings smoothly contract to fit within the palm as
+  the effect fades in, then expand smoothly when it fades out.
+- **FIREWORKS:** While Reality Bend is active, raise only your middle finger
+  to launch small, colorful fireworks from its fingertip. Lower it to stop.
+- **PORTAL:** Show both hands and make a peace sign with at least one hand.
+  With Reality Bend enabled (`j`), a glowing, refractive portal appears between
+  your hands; move them apart to grow it and closer together to shrink it.
+  Relax the peace sign or disable Reality Bend to dismiss it.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
 corner panel displays the active state, selected palette, and smoothed frame
 rate. A bottom-of-screen tutorial lists the gestures and controls; press `h` to
 hide or show it.
+
+## Development
+
+MediaPipe is pinned to `0.10.21` for its classic `mp.solutions.hands` API.
+Automated gesture/rendering tests use synthetic hand data and do not require a
+webcam:
+
+```bash
+python -m unittest discover -s tests -v
+python -m py_compile config.py tracker.py effects.py hud_renderer.py main.py "hand tracker.py"
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and
+[CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## How the math works
 

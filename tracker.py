@@ -22,6 +22,31 @@ def count_extended_fingers(points: list[tuple[float, float]]) -> int:
     return extended + thumb_extended
 
 
+def is_peace_sign(points: list[tuple[float, float]]) -> bool:
+    """Return whether the index and middle fingers are extended while ring and pinky are folded."""
+    wrist = points[0]
+    extended = {
+        tip: math.dist(points[tip], wrist) > math.dist(points[pip], wrist) * 1.12
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
+    }
+    return extended[8] and extended[12] and not extended[16] and not extended[20]
+
+
+def is_middle_finger(points: list[tuple[float, float]]) -> bool:
+    """Return whether only the middle finger is extended (thumb may be tucked or out)."""
+    wrist = points[0]
+    extended = {
+        tip: math.dist(points[tip], wrist) > math.dist(points[pip], wrist) * 1.12
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
+    }
+    return (
+        extended[12]
+        and not extended[8]
+        and not extended[16]
+        and not extended[20]
+    )
+
+
 @dataclass
 class PalmData:
     """Measurements and screen coordinates for one detected hand."""
@@ -33,6 +58,8 @@ class PalmData:
     fingertips: dict[str, tuple[int, int]]
     pinch_distance: float
     finger_count: int
+    peace_sign: bool
+    middle_finger: bool
     handedness: str
 
 
@@ -109,6 +136,8 @@ class HandTracker:
                     },
                     pinch_distance=math.dist(points[4], points[8]) / palm_size,
                     finger_count=finger_count,
+                    peace_sign=is_peace_sign(normalized_points),
+                    middle_finger=is_middle_finger(normalized_points),
                     handedness=handedness,
                 )
             )

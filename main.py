@@ -19,6 +19,7 @@ from hud_renderer import (
     draw_hud,
     draw_no_target,
     draw_pull_rectangle,
+    draw_reality_bend_overlay,
     draw_telemetry,
     draw_tutorial,
 )
@@ -73,13 +74,13 @@ def main() -> None:
                 hand_id = hand.handedness
                 current_ids.add(hand_id)
                 effects = effects_by_hand.setdefault(hand_id, HudEffects())
-                effects.update(hand, dt)
+                effects.update(hand, dt, reality_bend_enabled)
 
             for hand_id in set(effects_by_hand) - current_ids:
                 del effects_by_hand[hand_id]
 
             palette_selector.update(hands, dt)
-            pull_rectangle.update(hands, dt)
+            pull_rectangle.update(hands, dt, reality_bend_enabled)
             palette = PALETTES[palette_selector.selected]
             if reality_bend_progress > 0.001 and hands:
                 primary_hand = max(hands, key=lambda hand: hand.palm_size)
@@ -89,6 +90,14 @@ def main() -> None:
                     primary_hand.palm_size,
                     now,
                     reality_bend_progress,
+                )
+                frame = draw_reality_bend_overlay(
+                    frame,
+                    primary_hand.center,
+                    primary_hand.palm_size,
+                    now,
+                    reality_bend_progress,
+                    PALETTES[palette_selector.selected],
                 )
 
             dominant_state = "NO TARGET"
@@ -104,7 +113,9 @@ def main() -> None:
                 ):
                     dominant_state = effects.state
 
-            frame = draw_pull_rectangle(frame, pull_rectangle, palette)
+            frame = draw_pull_rectangle(
+                frame, pull_rectangle, palette, reality_bend_progress
+            )
             if not hands:
                 frame = draw_no_target(frame)
             frame = draw_telemetry(frame, dominant_state, smoothed_fps, palette)

@@ -8,17 +8,11 @@ from config import (
     CHARGING_SPREAD_RATIO,
     DISCHARGE_COOLDOWN,
     DISCHARGE_DURATION,
+    FIREWORK_COOLDOWN,
+    FIREWORK_DURATION,
     FIST_HOLD_DURATION,
-    PINCH_MAX_DURATION,
-    PINCH_RELEASE_RATIO,
-    PINCH_START_RATIO,
     PALETTES,
-    PULL_RECTANGLE_CLOSE_RATIO,
-    PULL_RECTANGLE_COOLDOWN,
-    PULL_RECTANGLE_DURATION,
-    PULL_RECTANGLE_MAX_GESTURE_TIME,
-    PULL_RECTANGLE_MIN_SPEED,
-    PULL_RECTANGLE_OPEN_RATIO,
+    PORTAL_FADE_SPEED,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
     CLAP_COOLDOWN,
@@ -46,6 +40,13 @@ class Shockwave:
 
 
 @dataclass
+class FireworkExplosion:
+    center: tuple[int, int]
+    age: float = 0.0
+    seed: int = 0
+
+
+@dataclass
 class HudEffects:
     state: str = "STANDBY"
     charge_level: float = 0.0
@@ -55,12 +56,14 @@ class HudEffects:
     elapsed: float = 0.0
     discharge_remaining: float = 0.0
     cooldown_remaining: float = 0.0
-    pinch_started: float | None = None
     fist_started: float | None = None
     flash: float = 0.0
     shockwaves: list[Shockwave] = field(default_factory=list)
+    fireworks: list[FireworkExplosion] = field(default_factory=list)
+    firework_cooldown: float = 0.0
+    firework_count: int = 0
 
-    def update(self, hand, dt: float) -> None:
+    def update(self, hand, dt: float, reality_bend_enabled: bool = False) -> None:
         """Advance the gesture state and every animation by elapsed seconds."""
         dt = max(0.0, min(dt, 0.1))
         self.elapsed += dt
@@ -68,6 +71,7 @@ class HudEffects:
         self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
         self.discharge_remaining = max(0.0, self.discharge_remaining - dt)
         self.flash = max(0.0, self.flash - dt * 2.5)
+        self.firework_cooldown = max(0.0, self.firework_cooldown - dt)
 
         target_charge = max(
             0.0,
@@ -82,8 +86,18 @@ class HudEffects:
         self.inner_angle = (self.inner_angle + speed * dt) % 360.0
         self.outer_angle = (self.outer_angle - speed * 0.62 * dt) % 360.0
 
-        self._update_pinch(hand.pinch_distance)
         self._update_fist(hand.finger_count)
+        if reality_bend_enabled and hand.middle_finger:
+            if self.firework_cooldown <= 0:
+                self.firework_count += 1
+                self.fireworks.append(
+                    FireworkExplosion(
+                        center=hand.fingertips["middle"],
+                        seed=self.firework_count,
+                    )
+                )
+                self.firework_cooldown = FIREWORK_COOLDOWN
+
         if self.discharge_remaining > 0:
             self.state = "DISCHARGE"
         else:
@@ -96,18 +110,11 @@ class HudEffects:
                 alive.append(wave)
         self.shockwaves = alive
 
-    def _update_pinch(self, pinch_distance: float) -> None:
-        if pinch_distance <= PINCH_START_RATIO:
-            if self.pinch_started is None:
-                self.pinch_started = self.elapsed
-        elif pinch_distance >= PINCH_RELEASE_RATIO and self.pinch_started is not None:
-            pinch_duration = self.elapsed - self.pinch_started
-            self.pinch_started = None
-            if (
-                pinch_duration <= PINCH_MAX_DURATION
-                and self.cooldown_remaining <= 0
-            ):
-                self.trigger_discharge()
+        self.fireworks = [
+            FireworkExplosion(burst.center, burst.age + dt, burst.seed)
+            for burst in self.fireworks
+            if burst.age + dt < FIREWORK_DURATION
+        ]
 
     def _update_fist(self, finger_count: int) -> None:
         if finger_count == 0:
@@ -171,68 +178,38 @@ class ClapPaletteSelector:
 
 @dataclass
 class PullRectangleEffect:
-    """Show a short-lived portal when two index fingertips pull apart."""
+    """Show an animated hand-spanning portal while Reality Bend is active."""
 
+    opacity_value: float = 0.0
     elapsed: float = 0.0
-    cooldown_remaining: float = 0.0
-    close_started: float | None = None
-    close_distance: float = 0.0
     endpoints: tuple[tuple[int, int], tuple[int, int]] | None = None
     palm_size: float = 0.0
-    age: float = 0.0
 
-    def update(self, hands, dt: float) -> None:
+    def update(self, hands, dt: float, reality_bend_enabled: bool = False) -> None:
         dt = max(0.0, min(dt, 0.1))
         self.elapsed += dt
-        self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
-        if self.endpoints is not None:
-            self.age += dt
-            if self.age >= PULL_RECTANGLE_DURATION:
-                self.endpoints = None
+        active = (
+            reality_bend_enabled
+            and len(hands) == 2
+            and any(hand.peace_sign for hand in hands)
+        )
+        if active:
+            first, second = sorted(hands, key=lambda hand: hand.center[0])
+            self.endpoints = (first.center, second.center)
+            separation = math.dist(first.center, second.center)
+            self.palm_size = max(24.0 / 1.15, separation * 0.45)
+        elif self.opacity_value <= 0.01:
+            self.endpoints = None
 
-        if len(hands) != 2:
-            self.close_started = None
-            return
-
-        first, second = sorted(hands, key=lambda hand: hand.center[0])
-        first_tip = first.fingertips["index"]
-        second_tip = second.fingertips["index"]
-        average_palm_size = (first.palm_size + second.palm_size) / 2.0
-        if average_palm_size <= 0:
-            self.close_started = None
-            return
-
-        distance_ratio = math.dist(first_tip, second_tip) / average_palm_size
-        if distance_ratio <= PULL_RECTANGLE_CLOSE_RATIO:
-            if self.close_started is None:
-                self.close_started = self.elapsed
-                self.close_distance = distance_ratio
-            return
-
-        if self.close_started is not None:
-            gesture_duration = self.elapsed - self.close_started
-            distance_change = distance_ratio - self.close_distance
-            pull_speed = distance_change / max(gesture_duration, 1e-6)
-            if (
-                PULL_RECTANGLE_OPEN_RATIO <= distance_ratio
-                and gesture_duration <= PULL_RECTANGLE_MAX_GESTURE_TIME
-                and pull_speed >= PULL_RECTANGLE_MIN_SPEED
-                and self.cooldown_remaining <= 0
-            ):
-                self.endpoints = (first_tip, second_tip)
-                self.palm_size = average_palm_size
-                self.age = 0.0
-                self.cooldown_remaining = PULL_RECTANGLE_COOLDOWN
-            self.close_started = None
+        target_opacity = 1.0 if active else 0.0
+        self.opacity_value += (
+            target_opacity - self.opacity_value
+        ) * (1.0 - math.exp(-PORTAL_FADE_SPEED * dt))
 
     @property
     def visible(self) -> bool:
-        return self.endpoints is not None and self.age < PULL_RECTANGLE_DURATION
+        return self.endpoints is not None and self.opacity_value > 0.01
 
     @property
     def opacity(self) -> float:
-        if not self.visible:
-            return 0.0
-        fade_in = min(1.0, self.age / 0.16)
-        fade_out = min(1.0, (PULL_RECTANGLE_DURATION - self.age) / 0.3)
-        return min(fade_in, fade_out)
+        return self.opacity_value
