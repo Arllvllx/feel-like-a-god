@@ -32,6 +32,7 @@ class PalmData:
     spread_ratio: float
     fingertips: dict[str, tuple[int, int]]
     pinch_distance: float
+    snap_distance: float
     finger_count: int
     handedness: str
 
@@ -108,6 +109,7 @@ class HandTracker:
                         )
                     },
                     pinch_distance=math.dist(points[4], points[8]) / palm_size,
+                    snap_distance=math.dist(points[4], points[12]) / palm_size,
                     finger_count=finger_count,
                     handedness=handedness,
                 )

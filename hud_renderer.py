@@ -12,6 +12,7 @@ from config import (
     MIN_HUD_RADIUS,
     PALETTES,
     PANEL_BG,
+    SNAP_WAVE_DURATION,
 )
 from effects import HudEffects
 from tracker import PalmData
@@ -116,6 +117,13 @@ def _draw_conduits(image, hand: PalmData, center, color, thickness):
 
 def _draw_shockwaves(image, center, base_radius, effects, thickness, palette):
     for wave in effects.shockwaves:
+        if wave.kind == "snap":
+            progress = min(1.0, wave.age / SNAP_WAVE_DURATION)
+            radius = int(base_radius * (0.48 + progress * 1.15))
+            color = _scaled_color(palette["bright"], 0.42 * (1.0 - progress))
+            cv2.circle(image, center, radius, color, max(1, thickness - 1), cv2.LINE_AA)
+            continue
+
         progress = min(1.0, wave.age / 0.8)
         radius = int(base_radius * (0.7 + progress * 1.8))
         alpha = 1.0 - progress
@@ -359,7 +367,7 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     """Draw the gesture cheat sheet along the bottom edge of the frame."""
     height, width = frame.shape[:2]
     panel_width = min(680, width - 24)
-    panel_height = 66
+    panel_height = 86
     left = (width - panel_width) // 2
     top = height - panel_height - 14
     panel = frame.copy()
@@ -392,10 +400,20 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     )
     cv2.putText(
         frame,
-        "HOLD 1 / 2 / 3 FINGERS OR PRESS 1 / 2 / 3: COLOR   |   H: HIDE",
-        (left + 14, top + 49),
+        "THUMB + MIDDLE FINGER: SNAP SHOCKWAVE",
+        (left + 14, top + 48),
         font,
-        0.34,
+        0.40,
+        palette["structure"],
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        "1 / 2 / 3: THEME   |   H: HIDE / SHOW",
+        (left + 14, top + 70),
+        font,
+        0.40,
         palette["core"],
         1,
         cv2.LINE_AA,

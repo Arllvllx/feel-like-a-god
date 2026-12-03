@@ -15,6 +15,11 @@ from config import (
     PALETTE_POSE_HOLD,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
+    SNAP_COOLDOWN,
+    SNAP_MAX_DURATION,
+    SNAP_RELEASE_RATIO,
+    SNAP_START_RATIO,
+    SNAP_WAVE_DURATION,
     SPREAD_FULL_RATIO,
 )
 
@@ -34,6 +39,7 @@ def smooth_toward(current: float, target: float, speed: float, dt: float) -> flo
 @dataclass
 class Shockwave:
     age: float = 0.0
+    kind: str = "blast"
 
 
 @dataclass
@@ -47,6 +53,8 @@ class HudEffects:
     discharge_remaining: float = 0.0
     cooldown_remaining: float = 0.0
     pinch_started: float | None = None
+    snap_started: float | None = None
+    snap_cooldown_remaining: float = 0.0
     fist_started: float | None = None
     flash: float = 0.0
     shockwaves: list[Shockwave] = field(default_factory=list)
@@ -57,6 +65,7 @@ class HudEffects:
         self.elapsed += dt
         self.assembly_elapsed = min(ASSEMBLY_DURATION, self.assembly_elapsed + dt)
         self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
+        self.snap_cooldown_remaining = max(0.0, self.snap_cooldown_remaining - dt)
         self.discharge_remaining = max(0.0, self.discharge_remaining - dt)
         self.flash = max(0.0, self.flash - dt * 2.5)
 
@@ -74,6 +83,7 @@ class HudEffects:
         self.outer_angle = (self.outer_angle - speed * 0.62 * dt) % 360.0
 
         self._update_pinch(hand.pinch_distance)
+        self._update_snap(hand.snap_distance)
         self._update_fist(hand.finger_count)
         if self.discharge_remaining > 0:
             self.state = "DISCHARGE"
@@ -83,7 +93,8 @@ class HudEffects:
         alive = []
         for wave in self.shockwaves:
             wave.age += dt
-            if wave.age < DISCHARGE_DURATION * 1.8:
+            lifetime = SNAP_WAVE_DURATION if wave.kind == "snap" else DISCHARGE_DURATION * 1.8
+            if wave.age < lifetime:
                 alive.append(wave)
         self.shockwaves = alive
 
@@ -112,11 +123,30 @@ class HudEffects:
                 self.trigger_discharge()
             self.fist_started = None
 
+    def _update_snap(self, snap_distance: float) -> None:
+        if snap_distance <= SNAP_START_RATIO:
+            if self.snap_started is None:
+                self.snap_started = self.elapsed
+        elif snap_distance >= SNAP_RELEASE_RATIO and self.snap_started is not None:
+            snap_duration = self.elapsed - self.snap_started
+            self.snap_started = None
+            if (
+                snap_duration <= SNAP_MAX_DURATION
+                and self.snap_cooldown_remaining <= 0
+                and self.discharge_remaining <= 0
+            ):
+                self.trigger_snap()
+
     def trigger_discharge(self) -> None:
         self.discharge_remaining = DISCHARGE_DURATION
         self.cooldown_remaining = DISCHARGE_COOLDOWN
         self.flash = 1.0
         self.shockwaves.append(Shockwave())
+
+    def trigger_snap(self) -> None:
+        self.snap_cooldown_remaining = SNAP_COOLDOWN
+        self.flash = max(self.flash, 0.25)
+        self.shockwaves.append(Shockwave(kind="snap"))
 
     @property
     def assembly_progress(self) -> float:
