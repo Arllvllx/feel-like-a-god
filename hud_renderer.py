@@ -12,6 +12,11 @@ from config import (
     MIN_HUD_RADIUS,
     PALETTES,
     PANEL_BG,
+    REALITY_BEND_MAX_RADIUS,
+    REALITY_BEND_MIN_RADIUS,
+    REALITY_BEND_RADIUS_SCALE,
+    REALITY_BEND_SPEED,
+    REALITY_BEND_STRENGTH,
 )
 from effects import HudEffects
 from tracker import PalmData
@@ -19,6 +24,53 @@ from tracker import PalmData
 
 def _scaled_color(base, amount: float):
     return tuple(int(channel * amount) for channel in base)
+
+
+def apply_reality_bend(
+    frame: np.ndarray,
+    center: tuple[int, int],
+    palm_size: float,
+    elapsed: float,
+) -> np.ndarray:
+    """Apply a subtle animated refraction to a small area around the palm."""
+    height, width = frame.shape[:2]
+    radius = int(
+        max(
+            REALITY_BEND_MIN_RADIUS,
+            min(REALITY_BEND_MAX_RADIUS, palm_size * REALITY_BEND_RADIUS_SCALE),
+        )
+    )
+    left = max(0, center[0] - radius)
+    right = min(width, center[0] + radius + 1)
+    top = max(0, center[1] - radius)
+    bottom = min(height, center[1] + radius + 1)
+    if right <= left or bottom <= top:
+        return frame
+
+    local_center_x = center[0] - left
+    local_center_y = center[1] - top
+    yy, xx = np.mgrid[top:bottom, left:right].astype(np.float32)
+    dx = xx - center[0]
+    dy = yy - center[1]
+    distance = np.sqrt(dx * dx + dy * dy)
+    normalized_radius = distance / radius
+    envelope = np.clip(1.0 - normalized_radius, 0.0, 1.0) ** 2
+    phase = elapsed * REALITY_BEND_SPEED
+    ripple = np.sin(normalized_radius * 18.0 - phase) * REALITY_BEND_STRENGTH
+    safe_distance = np.maximum(distance, 1.0)
+    map_x = local_center_x + dx + (dx / safe_distance) * ripple * envelope
+    map_y = local_center_y + dy + (dy / safe_distance) * ripple * envelope
+
+    source = frame[top:bottom, left:right]
+    warped = cv2.remap(
+        source,
+        map_x.astype(np.float32),
+        map_y.astype(np.float32),
+        interpolation=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REFLECT_101,
+    )
+    frame[top:bottom, left:right] = warped
+    return frame
 
 
 def _point(center, radius: float, angle_degrees: float) -> tuple[int, int]:
@@ -359,7 +411,7 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     """Draw the gesture cheat sheet along the bottom edge of the frame."""
     height, width = frame.shape[:2]
     panel_width = min(680, width - 24)
-    panel_height = 86
+    panel_height = 106
     left = (width - panel_width) // 2
     top = height - panel_height - 14
     panel = frame.copy()
@@ -402,8 +454,18 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     )
     cv2.putText(
         frame,
-        "H: HIDE / SHOW",
+        "J: REALITY BEND ON / OFF",
         (left + 14, top + 70),
+        font,
+        0.40,
+        palette["bright"],
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        "H: HIDE / SHOW",
+        (left + 14, top + 92),
         font,
         0.40,
         palette["core"],

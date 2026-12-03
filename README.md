@@ -47,12 +47,14 @@ Show one or two hands in view and press `q` or `Esc` to quit.
   through Arc Cyan, Crimson, Emerald, and Violet. The clap is detected from the
   hands' approach speed and palm-relative distance, with a cooldown to prevent
   accidental repeated changes. No sound module or microphone access is needed.
+- **REALITY BEND:** Press `j` to toggle a subtle, animated liquid-like
+  refraction around the tracked palm. Press `j` again to turn it off.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
 corner panel displays the active state, selected palette, and smoothed frame
-rate. A bottom-of-screen tutorial lists the gestures; press `h` to hide or show
-it.
+rate. A bottom-of-screen tutorial lists the gestures and controls; press `h` to
+hide or show it.
 
 ## How the math works
 

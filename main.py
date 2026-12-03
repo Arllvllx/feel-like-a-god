@@ -6,7 +6,13 @@ import cv2
 
 from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, PALETTES, WINDOW_NAME
 from effects import ClapPaletteSelector, HudEffects
-from hud_renderer import draw_hud, draw_no_target, draw_telemetry, draw_tutorial
+from hud_renderer import (
+    apply_reality_bend,
+    draw_hud,
+    draw_no_target,
+    draw_telemetry,
+    draw_tutorial,
+)
 from tracker import HandTracker
 
 
@@ -25,6 +31,7 @@ def main() -> None:
     effects_by_hand: dict[str, HudEffects] = {}
     palette_selector = ClapPaletteSelector()
     tutorial_visible = True
+    reality_bend_enabled = False
     previous_time = time.perf_counter()
     smoothed_fps = 0.0
 
@@ -57,6 +64,11 @@ def main() -> None:
 
             palette_selector.update(hands, dt)
             palette = PALETTES[palette_selector.selected]
+            if reality_bend_enabled and hands:
+                primary_hand = max(hands, key=lambda hand: hand.palm_size)
+                frame = apply_reality_bend(
+                    frame, primary_hand.center, primary_hand.palm_size, now
+                )
 
             dominant_state = "NO TARGET"
             for hand in hands:
@@ -81,6 +93,8 @@ def main() -> None:
                 break
             if key == ord("h"):
                 tutorial_visible = not tutorial_visible
+            elif key == ord("j"):
+                reality_bend_enabled = not reality_bend_enabled
     finally:
         tracker.close()
         camera.release()
