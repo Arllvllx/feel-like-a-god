@@ -5,7 +5,7 @@ import time
 import cv2
 
 from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, PALETTES, WINDOW_NAME
-from effects import HudEffects, PaletteSelector
+from effects import HudEffects
 from hud_renderer import draw_hud, draw_no_target, draw_telemetry, draw_tutorial
 from tracker import HandTracker
 
@@ -23,7 +23,7 @@ def main() -> None:
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
 
     effects_by_hand: dict[str, HudEffects] = {}
-    palette_selector = PaletteSelector()
+    selected_palette = 0
     tutorial_visible = True
     previous_time = time.perf_counter()
     smoothed_fps = 0.0
@@ -45,12 +45,7 @@ def main() -> None:
             )
 
             hands = tracker.process(frame)
-            if hands:
-                primary_hand = max(hands, key=lambda hand: hand.palm_size)
-                palette_selector.update(primary_hand.finger_count, dt)
-            else:
-                palette_selector.update(0, dt)
-            palette = PALETTES[palette_selector.selected]
+            palette = PALETTES[selected_palette]
 
             current_ids = set()
             dominant_state = "NO TARGET"
@@ -82,6 +77,8 @@ def main() -> None:
                 break
             if key == ord("h"):
                 tutorial_visible = not tutorial_visible
+            elif key in (ord("1"), ord("2"), ord("3")):
+                selected_palette = key - ord("0")
     finally:
         tracker.close()
         camera.release()

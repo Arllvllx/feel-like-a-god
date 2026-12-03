@@ -392,7 +392,7 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     )
     cv2.putText(
         frame,
-        "1 CRIMSON   2 EMERALD   3 VIOLET   |   H: HIDE / SHOW",
+        "1 / 2 / 3: SELECT COLOR THEME   |   H: HIDE / SHOW",
         (left + 14, top + 49),
         font,
         0.42,

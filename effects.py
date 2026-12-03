@@ -12,7 +12,6 @@ from config import (
     PINCH_MAX_DURATION,
     PINCH_RELEASE_RATIO,
     PINCH_START_RATIO,
-    PALETTE_POSE_HOLD,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
     SPREAD_FULL_RATIO,
@@ -121,28 +120,3 @@ class HudEffects:
     @property
     def assembly_progress(self) -> float:
         return min(1.0, self.assembly_elapsed / ASSEMBLY_DURATION)
-
-
-@dataclass
-class PaletteSelector:
-    """Require a steady one-, two-, or three-finger pose before changing color."""
-
-    selected: int = 0
-    candidate: int | None = None
-    candidate_elapsed: float = 0.0
-
-    def update(self, finger_count: int, dt: float) -> int:
-        if finger_count not in (1, 2, 3):
-            self.candidate = None
-            self.candidate_elapsed = 0.0
-            return self.selected
-
-        if finger_count != self.candidate:
-            self.candidate = finger_count
-            self.candidate_elapsed = 0.0
-            return self.selected
-
-        self.candidate_elapsed += max(0.0, dt)
-        if self.candidate_elapsed >= PALETTE_POSE_HOLD:
-            self.selected = finger_count
-        return self.selected

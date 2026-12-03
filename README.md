@@ -43,9 +43,9 @@ Show one or two hands in view and press `q` or `Esc` to quit.
 - **DISCHARGE:** Hold a closed fist briefly, then open it to at least three
   extended fingers. A repulsor shockwave fires; a short cooldown prevents
   repeated blasts. A quick thumb-index pinch and release is also supported.
-- **COLOR PALETTES:** Hold up one, two, or three fingers to select the
-  corresponding palette (Crimson, Emerald, or Violet). Hold the pose briefly
-  for the change to register; the default Arc Cyan palette is used otherwise.
+- **COLOR PALETTES:** Press `1` for Crimson, `2` for Emerald, or `3` for
+  Violet. Arc Cyan is the default. Your chosen theme stays active through
+  gestures and blasts until you press another palette key.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
