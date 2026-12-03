@@ -43,14 +43,10 @@ Show one or two hands in view and press `q` or `Esc` to quit.
 - **DISCHARGE:** Hold a closed fist briefly, then open it to at least three
   extended fingers. A repulsor shockwave fires; a short cooldown prevents
   repeated blasts. A quick thumb-index pinch and release is also supported.
-- **SNAP WAVE:** Quickly touch your thumb to your middle fingertip, then release
-  to send out a smaller, subtle shockwave. It has a brief cooldown and does not
-  trigger the full repulsor blast.
-- **COLOR PALETTES:** Hold up one finger for Crimson, two for Emerald, or
-  three for Violet. You can also press `1`, `2`, or `3`. Arc Cyan is the
-  default. Hand selection waits for a steady pose; after firing a blast, open
-  your hand fully once before selecting another theme. Themes stay selected
-  until you choose a different one.
+- **COLOR PALETTES:** Bring both hands together in a quick clap to cycle
+  through Arc Cyan, Crimson, Emerald, and Violet. The clap is detected from the
+  hands' approach speed and palm-relative distance, with a cooldown to prevent
+  accidental repeated changes. No sound module or microphone access is needed.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The

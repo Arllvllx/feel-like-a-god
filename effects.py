@@ -12,14 +12,12 @@ from config import (
     PINCH_MAX_DURATION,
     PINCH_RELEASE_RATIO,
     PINCH_START_RATIO,
-    PALETTE_POSE_HOLD,
+    PALETTES,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
-    SNAP_COOLDOWN,
-    SNAP_MAX_DURATION,
-    SNAP_RELEASE_RATIO,
-    SNAP_START_RATIO,
-    SNAP_WAVE_DURATION,
+    CLAP_COOLDOWN,
+    CLAP_DISTANCE_RATIO,
+    CLAP_MIN_APPROACH_SPEED,
     SPREAD_FULL_RATIO,
 )
 
@@ -39,7 +37,6 @@ def smooth_toward(current: float, target: float, speed: float, dt: float) -> flo
 @dataclass
 class Shockwave:
     age: float = 0.0
-    kind: str = "blast"
 
 
 @dataclass
@@ -53,8 +50,6 @@ class HudEffects:
     discharge_remaining: float = 0.0
     cooldown_remaining: float = 0.0
     pinch_started: float | None = None
-    snap_started: float | None = None
-    snap_cooldown_remaining: float = 0.0
     fist_started: float | None = None
     flash: float = 0.0
     shockwaves: list[Shockwave] = field(default_factory=list)
@@ -65,7 +60,6 @@ class HudEffects:
         self.elapsed += dt
         self.assembly_elapsed = min(ASSEMBLY_DURATION, self.assembly_elapsed + dt)
         self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
-        self.snap_cooldown_remaining = max(0.0, self.snap_cooldown_remaining - dt)
         self.discharge_remaining = max(0.0, self.discharge_remaining - dt)
         self.flash = max(0.0, self.flash - dt * 2.5)
 
@@ -83,7 +77,6 @@ class HudEffects:
         self.outer_angle = (self.outer_angle - speed * 0.62 * dt) % 360.0
 
         self._update_pinch(hand.pinch_distance)
-        self._update_snap(hand.snap_distance)
         self._update_fist(hand.finger_count)
         if self.discharge_remaining > 0:
             self.state = "DISCHARGE"
@@ -93,8 +86,7 @@ class HudEffects:
         alive = []
         for wave in self.shockwaves:
             wave.age += dt
-            lifetime = SNAP_WAVE_DURATION if wave.kind == "snap" else DISCHARGE_DURATION * 1.8
-            if wave.age < lifetime:
+            if wave.age < DISCHARGE_DURATION * 1.8:
                 alive.append(wave)
         self.shockwaves = alive
 
@@ -123,30 +115,11 @@ class HudEffects:
                 self.trigger_discharge()
             self.fist_started = None
 
-    def _update_snap(self, snap_distance: float) -> None:
-        if snap_distance <= SNAP_START_RATIO:
-            if self.snap_started is None:
-                self.snap_started = self.elapsed
-        elif snap_distance >= SNAP_RELEASE_RATIO and self.snap_started is not None:
-            snap_duration = self.elapsed - self.snap_started
-            self.snap_started = None
-            if (
-                snap_duration <= SNAP_MAX_DURATION
-                and self.snap_cooldown_remaining <= 0
-                and self.discharge_remaining <= 0
-            ):
-                self.trigger_snap()
-
     def trigger_discharge(self) -> None:
         self.discharge_remaining = DISCHARGE_DURATION
         self.cooldown_remaining = DISCHARGE_COOLDOWN
         self.flash = 1.0
         self.shockwaves.append(Shockwave())
-
-    def trigger_snap(self) -> None:
-        self.snap_cooldown_remaining = SNAP_COOLDOWN
-        self.flash = max(self.flash, 0.25)
-        self.shockwaves.append(Shockwave(kind="snap"))
 
     @property
     def assembly_progress(self) -> float:
@@ -154,41 +127,37 @@ class HudEffects:
 
 
 @dataclass
-class PaletteSelector:
-    """Switch themes after a steady finger pose, with blast protection."""
+class ClapPaletteSelector:
+    """Cycle palettes when two tracked hands quickly clap together."""
 
     selected: int = 0
-    candidate: int | None = None
-    candidate_elapsed: float = 0.0
-    awaiting_open_hand: bool = False
+    previous_separation: float | None = None
+    cooldown_remaining: float = 0.0
 
-    def update(self, finger_count: int, dt: float, blocked: bool = False) -> int:
-        if blocked:
-            self.awaiting_open_hand = True
-            self.candidate = None
-            self.candidate_elapsed = 0.0
+    def update(self, hands, dt: float) -> int:
+        dt = max(0.0, min(dt, 0.1))
+        self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
+        if len(hands) != 2:
+            self.previous_separation = None
             return self.selected
 
-        if self.awaiting_open_hand:
-            if finger_count in (4, 5):
-                self.awaiting_open_hand = False
-            self.candidate = None
-            self.candidate_elapsed = 0.0
+        first, second = hands
+        average_palm_size = (first.palm_size + second.palm_size) / 2.0
+        if average_palm_size <= 0:
+            self.previous_separation = None
             return self.selected
 
-        if finger_count not in (1, 2, 3):
-            self.candidate = None
-            self.candidate_elapsed = 0.0
-            return self.selected
+        separation = math.dist(first.center, second.center) / average_palm_size
+        if self.previous_separation is not None and dt > 0:
+            approach_speed = (self.previous_separation - separation) / dt
+            if (
+                self.previous_separation > CLAP_DISTANCE_RATIO
+                and separation <= CLAP_DISTANCE_RATIO
+                and approach_speed >= CLAP_MIN_APPROACH_SPEED
+                and self.cooldown_remaining <= 0
+            ):
+                self.selected = (self.selected + 1) % len(PALETTES)
+                self.cooldown_remaining = CLAP_COOLDOWN
 
-        if finger_count != self.candidate:
-            self.candidate = finger_count
-            self.candidate_elapsed = 0.0
-            return self.selected
-
-        self.candidate_elapsed += max(0.0, dt)
-        if self.candidate_elapsed >= PALETTE_POSE_HOLD:
-            self.selected = finger_count
-            self.candidate = None
-            self.candidate_elapsed = 0.0
+        self.previous_separation = separation
         return self.selected
