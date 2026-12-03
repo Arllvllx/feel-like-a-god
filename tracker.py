@@ -1,0 +1,98 @@
+"""MediaPipe hand tracking and scale-normalized palm measurements."""
+
+from dataclasses import dataclass
+import math
+
+import cv2
+import mediapipe as mp
+
+from config import MAX_HANDS
+
+
+@dataclass
+class PalmData:
+    """Measurements and screen coordinates for one detected hand."""
+
+    center: tuple[int, int]
+    palm_size: float
+    roll_angle: float
+    spread_ratio: float
+    fingertips: dict[str, tuple[int, int]]
+    pinch_distance: float
+    handedness: str
+
+
+class HandTracker:
+    """Small wrapper around MediaPipe's classic solutions.hands API."""
+
+    def __init__(self) -> None:
+        self._hands = mp.solutions.hands.Hands(
+            static_image_mode=False,
+            max_num_hands=MAX_HANDS,
+            model_complexity=0,
+            min_detection_confidence=0.55,
+            min_tracking_confidence=0.55,
+        )
+
+    def process(self, frame) -> list[PalmData]:
+        """Find hands in a BGR frame and return measurements in pixel space."""
+        height, width = frame.shape[:2]
+        result = self._hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        if not result.multi_hand_landmarks:
+            return []
+
+        hands = []
+        handedness_results = result.multi_handedness or []
+        for index, landmarks in enumerate(result.multi_hand_landmarks):
+            points = [
+                (int(point.x * width), int(point.y * height))
+                for point in landmarks.landmark
+            ]
+
+            wrist = points[0]
+            middle_mcp = points[9]
+            palm_size = math.dist(wrist, middle_mcp)
+            if palm_size < 1:
+                continue
+
+            palm_points = (points[0], points[5], points[9], points[17])
+            center = (
+                round(sum(point[0] for point in palm_points) / len(palm_points)),
+                round(sum(point[1] for point in palm_points) / len(palm_points)),
+            )
+            fingertip_indices = (4, 8, 12, 16, 20)
+            spread_ratio = sum(
+                math.dist(points[tip], center) / palm_size
+                for tip in fingertip_indices
+            ) / len(fingertip_indices)
+
+            handedness = f"Hand {index + 1}"
+            if index < len(handedness_results):
+                handedness = handedness_results[index].classification[0].label
+
+            hands.append(
+                PalmData(
+                    center=center,
+                    palm_size=palm_size,
+                    roll_angle=math.degrees(
+                        math.atan2(middle_mcp[1] - wrist[1], middle_mcp[0] - wrist[0])
+                    ),
+                    spread_ratio=spread_ratio,
+                    fingertips={
+                        name: points[landmark_index]
+                        for name, landmark_index in (
+                            ("thumb", 4),
+                            ("index", 8),
+                            ("middle", 12),
+                            ("ring", 16),
+                            ("pinky", 20),
+                        )
+                    },
+                    pinch_distance=math.dist(points[4], points[8]) / palm_size,
+                    handedness=handedness,
+                )
+            )
+        return hands
+
+    def close(self) -> None:
+        self._hands.close()

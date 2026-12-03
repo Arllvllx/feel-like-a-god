@@ -1,0 +1,107 @@
+"""Delta-time driven HUD state, assembly, and repulsor shockwave effects."""
+
+from dataclasses import dataclass, field
+import math
+
+from config import (
+    ASSEMBLY_DURATION,
+    CHARGING_SPREAD_RATIO,
+    DISCHARGE_COOLDOWN,
+    DISCHARGE_DURATION,
+    PINCH_MAX_DURATION,
+    PINCH_RELEASE_RATIO,
+    PINCH_START_RATIO,
+    RING_BASE_SPEED,
+    RING_CHARGE_SPEED,
+    SPREAD_FULL_RATIO,
+)
+
+
+def lerp(start: float, end: float, amount: float) -> float:
+    """Blend between two values, clamping the blend amount to 0..1."""
+    amount = max(0.0, min(1.0, amount))
+    return start + (end - start) * amount
+
+
+def smooth_toward(current: float, target: float, speed: float, dt: float) -> float:
+    """Frame-rate independent easing toward a target value."""
+    blend = 1.0 - math.exp(-speed * dt)
+    return lerp(current, target, blend)
+
+
+@dataclass
+class Shockwave:
+    age: float = 0.0
+
+
+@dataclass
+class HudEffects:
+    state: str = "STANDBY"
+    charge_level: float = 0.0
+    inner_angle: float = 0.0
+    outer_angle: float = 0.0
+    assembly_elapsed: float = 0.0
+    elapsed: float = 0.0
+    discharge_remaining: float = 0.0
+    cooldown_remaining: float = 0.0
+    pinch_started: float | None = None
+    flash: float = 0.0
+    shockwaves: list[Shockwave] = field(default_factory=list)
+
+    def update(self, hand, dt: float) -> None:
+        """Advance the gesture state and every animation by elapsed seconds."""
+        dt = max(0.0, min(dt, 0.1))
+        self.elapsed += dt
+        self.assembly_elapsed = min(ASSEMBLY_DURATION, self.assembly_elapsed + dt)
+        self.cooldown_remaining = max(0.0, self.cooldown_remaining - dt)
+        self.discharge_remaining = max(0.0, self.discharge_remaining - dt)
+        self.flash = max(0.0, self.flash - dt * 2.5)
+
+        target_charge = max(
+            0.0,
+            min(1.0, (hand.spread_ratio - 1.65) / (SPREAD_FULL_RATIO - 1.65)),
+        )
+        self.charge_level = smooth_toward(
+            self.charge_level, target_charge, speed=5.0, dt=dt
+        )
+
+        charging = hand.spread_ratio >= CHARGING_SPREAD_RATIO
+        speed = RING_BASE_SPEED + RING_CHARGE_SPEED * self.charge_level
+        self.inner_angle = (self.inner_angle + speed * dt) % 360.0
+        self.outer_angle = (self.outer_angle - speed * 0.62 * dt) % 360.0
+
+        self._update_pinch(hand.pinch_distance)
+        if self.discharge_remaining > 0:
+            self.state = "DISCHARGE"
+        else:
+            self.state = "CHARGING" if charging else "STANDBY"
+
+        alive = []
+        for wave in self.shockwaves:
+            wave.age += dt
+            if wave.age < DISCHARGE_DURATION * 1.8:
+                alive.append(wave)
+        self.shockwaves = alive
+
+    def _update_pinch(self, pinch_distance: float) -> None:
+        if pinch_distance <= PINCH_START_RATIO:
+            if self.pinch_started is None:
+                self.pinch_started = self.elapsed
+        elif pinch_distance >= PINCH_RELEASE_RATIO and self.pinch_started is not None:
+            pinch_duration = self.elapsed - self.pinch_started
+            self.pinch_started = None
+            if (
+                pinch_duration <= PINCH_MAX_DURATION
+                and self.cooldown_remaining <= 0
+            ):
+                self.trigger_discharge()
+
+    def trigger_discharge(self) -> None:
+        self.discharge_remaining = DISCHARGE_DURATION
+        self.cooldown_remaining = DISCHARGE_COOLDOWN
+        self.flash = 1.0
+        self.shockwaves.append(Shockwave())
+
+    @property
+    def assembly_progress(self) -> float:
+        return min(1.0, self.assembly_elapsed / ASSEMBLY_DURATION)

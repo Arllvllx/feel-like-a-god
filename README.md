@@ -1,16 +1,19 @@
-# Hand Tracker
+# Mark 85 Nanotech Repulsor & Arc Reactor HUD
 
-A small Python webcam demo that detects hand landmarks with MediaPipe and draws
-them on the live video feed.
+A real-time webcam hand tracker with a procedural Iron Man-inspired HUD. The
+hand-anchored rings, reactor geometry, glow, telemetry, and repulsor shockwaves
+are drawn with OpenCV and NumPy; no image or font assets are used.
 
 ## Requirements
 
 - Python 3.12
-- A working webcam
+- A webcam, with camera permission enabled for your terminal or Python on macOS
 
 ## Setup
 
-Create and activate a virtual environment, then install the dependencies:
+Create and activate a virtual environment, then install the dependencies.
+`requirements.txt` pins MediaPipe to `0.10.21` for the classic
+`mp.solutions.hands` API:
 
 ```bash
 python3.12 -m venv .venv
@@ -18,15 +21,50 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The MediaPipe Hand Landmarker model is included as `hand_landmarker.task`.
-
 ## Run
 
-From the project directory:
+```bash
+python main.py
+```
+
+The original entry point still works:
 
 ```bash
 python "hand tracker.py"
 ```
 
-Press `q` to quit. The first run may require granting camera access to your
-terminal or Python application in your operating system's privacy settings.
+Show one or two hands in view and press `q` or `Esc` to quit.
+
+## Gesture guide
+
+- **STANDBY:** Keep your hand visible and relaxed or partly open.
+- **CHARGING:** Spread your fingers wide. The reactor brightens, the power
+  gauge rises, and energy conduits connect your fingertips to the palm.
+- **DISCHARGE:** Quickly pinch your thumb and index finger together, then
+  release. A repulsor shockwave fires; a short cooldown prevents repeated
+  triggers while pinching.
+- **NO TARGET:** Move your hand out of view.
+
+The on-screen vector readout shows the palm's orientation in degrees. The
+corner panel displays the active state and smoothed frame rate.
+
+## How the math works
+
+- **Smooth motion:** Ring angles advance by angular speed multiplied by elapsed
+  time (`dt` from `time.perf_counter()`). Sine and cosine turn each angle into
+  screen coordinates, so the rings rotate consistently at different frame
+  rates.
+- **Holographic glow:** HUD lines are drawn on separate image buffers. A
+  blurred copy creates soft bloom, then `cv2.addWeighted()` blends the glow and
+  crisp lines over the camera image.
+- **Distance-independent gestures:** Finger spread and pinch distances are
+  divided by the wrist-to-middle-knuckle palm size. The resulting ratios stay
+  roughly consistent as your hand moves closer to or farther from the camera.
+
+## Project layout
+
+- `config.py` — Colors, gesture thresholds, camera, and sizing settings.
+- `tracker.py` — MediaPipe `mp.solutions.hands` and normalized palm data.
+- `effects.py` — Delta-time gesture state, animation, and shockwaves.
+- `hud_renderer.py` — Procedural OpenCV HUD and telemetry drawing.
+- `main.py` — Webcam loop, FPS smoothing, and clean shutdown.

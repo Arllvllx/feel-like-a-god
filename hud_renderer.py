@@ -1,0 +1,325 @@
+"""Procedural OpenCV rendering for the Mark 85 repulsor HUD."""
+
+import math
+
+import cv2
+import numpy as np
+
+from config import (
+    CRIMSON,
+    DIM_CYAN,
+    ELECTRIC_CYAN,
+    GOLD,
+    HUD_RADIUS_PALM_SCALE,
+    ICE_CYAN,
+    MAX_HUD_RADIUS,
+    MIN_HUD_RADIUS,
+    PANEL_BG,
+    WHITE,
+)
+from effects import HudEffects
+from tracker import PalmData
+
+
+def _scaled_color(base, amount: float):
+    return tuple(int(channel * amount) for channel in base)
+
+
+def _point(center, radius: float, angle_degrees: float) -> tuple[int, int]:
+    angle = math.radians(angle_degrees)
+    return (
+        round(center[0] + math.cos(angle) * radius),
+        round(center[1] + math.sin(angle) * radius),
+    )
+
+
+def _draw_segmented_ring(image, center, radius, count, start_angle, color, thickness):
+    for index in range(count):
+        angle = start_angle + index * 360.0 / count
+        gap = 360.0 / count * 0.24
+        start = _point(center, radius, angle)
+        end = _point(center, radius, angle + 360.0 / count - gap)
+        cv2.line(image, start, end, color, thickness, cv2.LINE_AA)
+
+
+def _draw_tick_marks(image, center, radius, count, start_angle, color, thickness):
+    for index in range(count):
+        angle = start_angle + index * 360.0 / count
+        inner = radius - (8 if index % 5 == 0 else 4)
+        cv2.line(
+            image,
+            _point(center, inner, angle),
+            _point(center, radius, angle),
+            color,
+            thickness,
+            cv2.LINE_AA,
+        )
+
+
+def _draw_poly(image, center, radius, sides, rotation, color, thickness):
+    points = np.array(
+        [
+            _point(center, radius, rotation + index * 360.0 / sides)
+            for index in range(sides)
+        ],
+        dtype=np.int32,
+    )
+    cv2.polylines(image, [points], True, color, thickness, cv2.LINE_AA)
+
+
+def _draw_gauge(image, center, radius, charge, thickness):
+    cv2.ellipse(
+        image, center, (radius, radius), 0, -90, 270, DIM_CYAN, thickness, cv2.LINE_AA
+    )
+    if charge > 0.01:
+        end_angle = -90 + 359.0 * charge
+        gauge_color = GOLD if charge < 0.72 else CRIMSON
+        cv2.ellipse(
+            image,
+            center,
+            (radius, radius),
+            0,
+            -90,
+            end_angle,
+            gauge_color,
+            thickness + 1,
+            cv2.LINE_AA,
+        )
+
+
+def _draw_target_brackets(image, center, radius, color, thickness):
+    inner = int(radius * 1.17)
+    outer = inner + max(9, int(radius * 0.13))
+    for angle in (0, 90, 180, 270):
+        cv2.line(
+            image,
+            _point(center, inner, angle),
+            _point(center, outer, angle),
+            color,
+            thickness,
+            cv2.LINE_AA,
+        )
+        for side in (-1, 1):
+            cv2.line(
+                image,
+                _point(center, outer, angle + side * 8),
+                _point(center, outer - 5, angle + side * 8),
+                color,
+                thickness,
+                cv2.LINE_AA,
+            )
+
+
+def _draw_conduits(image, hand: PalmData, center, color, thickness):
+    for point in hand.fingertips.values():
+        cv2.line(image, point, center, color, thickness, cv2.LINE_AA)
+        cv2.circle(image, point, max(2, thickness + 1), color, -1, cv2.LINE_AA)
+
+
+def _draw_shockwaves(image, center, base_radius, effects, thickness):
+    for wave in effects.shockwaves:
+        progress = min(1.0, wave.age / 0.8)
+        radius = int(base_radius * (0.7 + progress * 1.8))
+        alpha = 1.0 - progress
+        color = _scaled_color(ELECTRIC_CYAN, alpha)
+        cv2.circle(image, center, radius, color, thickness, cv2.LINE_AA)
+        if radius > 8:
+            _draw_poly(
+                image, center, radius, 6, 30 + progress * 30, color, thickness
+            )
+
+
+def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
+    """Blend a translucent HUD over the camera frame and return the result."""
+    overlay = np.zeros_like(frame)
+    glow = np.zeros_like(frame)
+
+    radius = int(
+        max(
+            MIN_HUD_RADIUS,
+            min(MAX_HUD_RADIUS, hand.palm_size * HUD_RADIUS_PALM_SCALE),
+        )
+        * (0.83 + effects.assembly_progress * 0.17)
+        * (1.0 + effects.charge_level * 0.16)
+    )
+    center = hand.center
+    thickness = max(1, min(4, round(hand.palm_size / 42)))
+
+    if effects.state == "CHARGING":
+        core_color = tuple(
+            int(
+                ICE_CYAN[channel] * (1.0 - effects.charge_level)
+                + ELECTRIC_CYAN[channel] * effects.charge_level
+            )
+            for channel in range(3)
+        )
+        bracket_color = CRIMSON
+    elif effects.state == "DISCHARGE":
+        core_color = WHITE
+        bracket_color = GOLD
+    else:
+        core_color = ICE_CYAN
+        bracket_color = GOLD
+
+    if effects.flash > 0:
+        core_color = tuple(
+            int(core_color[index] * (1.0 - effects.flash) + WHITE[index] * effects.flash)
+            for index in range(3)
+        )
+
+    assembly_scale = effects.assembly_progress
+    _draw_segmented_ring(
+        overlay,
+        center,
+        int(radius * assembly_scale),
+        12,
+        effects.outer_angle,
+        GOLD,
+        thickness,
+    )
+    _draw_segmented_ring(
+        overlay,
+        center,
+        int(radius * 0.82 * assembly_scale),
+        8,
+        effects.inner_angle,
+        core_color,
+        thickness + 1,
+    )
+    _draw_tick_marks(
+        overlay, center, int(radius * 1.08), 48, effects.outer_angle, DIM_CYAN, thickness
+    )
+    _draw_gauge(
+        overlay,
+        center,
+        int(radius * 1.18),
+        effects.charge_level,
+        thickness,
+    )
+
+    _draw_poly(overlay, center, radius * 0.67, 6, effects.inner_angle, GOLD, thickness)
+    _draw_poly(
+        overlay,
+        center,
+        radius * 0.48,
+        3,
+        -effects.outer_angle,
+        core_color,
+        thickness + 1,
+    )
+    cv2.circle(
+        overlay,
+        center,
+        max(4, int(radius * 0.18)),
+        core_color,
+        thickness + 1,
+        cv2.LINE_AA,
+    )
+    cv2.circle(
+        overlay,
+        center,
+        max(2, int(radius * 0.07)),
+        WHITE,
+        -1,
+        cv2.LINE_AA,
+    )
+    _draw_target_brackets(overlay, center, radius, bracket_color, thickness)
+
+    if effects.state == "CHARGING":
+        _draw_conduits(overlay, hand, center, core_color, thickness)
+
+    _draw_shockwaves(overlay, center, radius, effects, thickness)
+    _draw_hand_readout(overlay, hand, radius, thickness, effects.charge_level)
+
+    cv2.circle(glow, center, radius, core_color, max(5, thickness * 4), cv2.LINE_AA)
+    cv2.circle(glow, center, max(5, radius // 4), core_color, thickness * 5, cv2.LINE_AA)
+    cv2.addWeighted(cv2.GaussianBlur(glow, (0, 0), sigmaX=7), 0.28, overlay, 1.0, 0, overlay)
+    return cv2.addWeighted(frame, 1.0, overlay, 0.76, 0)
+
+
+def _draw_hand_readout(
+    image, hand: PalmData, radius: int, thickness: int, charge_level: float
+) -> None:
+    height, width = image.shape[:2]
+    x = max(8, min(width - 125, hand.center[0] + radius + 16))
+    y = max(20, min(height - 28, hand.center[1] + radius + 22))
+    cv2.putText(
+        image,
+        f"VEC: {hand.roll_angle:+.1f} deg",
+        (x, y),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.42,
+        ICE_CYAN,
+        max(1, thickness),
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        image,
+        f"PWR: {charge_level * 100:02.0f}%",
+        (x, y + 18),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.42,
+        GOLD,
+        max(1, thickness),
+        cv2.LINE_AA,
+    )
+
+
+def draw_telemetry(frame, state: str, fps: float) -> np.ndarray:
+    """Draw a small fixed-position suit status panel."""
+    panel = frame.copy()
+    cv2.rectangle(panel, (14, 14), (258, 104), PANEL_BG, -1)
+    frame = cv2.addWeighted(panel, 0.62, frame, 0.38, 0)
+    accent = CRIMSON if state == "DISCHARGE" else GOLD
+    cv2.line(frame, (14, 14), (92, 14), accent, 2, cv2.LINE_AA)
+    cv2.putText(
+        frame,
+        "MK-85 // NANOTECH HUD",
+        (25, 39),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.48,
+        ICE_CYAN,
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        f"STATE: {state}",
+        (25, 65),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.48,
+        accent,
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        f"FPS: {fps:04.1f}",
+        (25, 89),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.43,
+        WHITE,
+        1,
+        cv2.LINE_AA,
+    )
+    return frame
+
+
+def draw_no_target(frame) -> np.ndarray:
+    """Show an unobtrusive reticle and status text when no hand is visible."""
+    height, width = frame.shape[:2]
+    center = (width // 2, height // 2)
+    cv2.circle(frame, center, 22, DIM_CYAN, 1, cv2.LINE_AA)
+    cv2.line(frame, (center[0] - 34, center[1]), (center[0] - 14, center[1]), DIM_CYAN, 1)
+    cv2.line(frame, (center[0] + 14, center[1]), (center[0] + 34, center[1]), DIM_CYAN, 1)
+    cv2.putText(
+        frame,
+        "NO TARGET",
+        (center[0] - 42, center[1] + 48),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.48,
+        DIM_CYAN,
+        1,
+        cv2.LINE_AA,
+    )
+    return frame
