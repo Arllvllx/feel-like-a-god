@@ -24,7 +24,6 @@ def main() -> None:
 
     effects_by_hand: dict[str, HudEffects] = {}
     palette_selector = PaletteSelector()
-    selected_palette = 0
     tutorial_visible = True
     previous_time = time.perf_counter()
     smoothed_fps = 0.0
@@ -62,14 +61,12 @@ def main() -> None:
                     effects.cooldown_remaining > 0 or effects.fist_started is not None
                     for effects in effects_by_hand.values()
                 )
-                selected_palette = palette_selector.update(
-                    primary_hand.finger_count,
-                    dt,
-                    blocked=blast_in_progress,
+                palette_selector.update(
+                    primary_hand.finger_count, dt, blocked=blast_in_progress
                 )
             else:
                 palette_selector.update(0, dt)
-            palette = PALETTES[selected_palette]
+            palette = PALETTES[palette_selector.selected]
 
             dominant_state = "NO TARGET"
             for hand in hands:
@@ -95,7 +92,7 @@ def main() -> None:
             if key == ord("h"):
                 tutorial_visible = not tutorial_visible
             elif key in (ord("1"), ord("2"), ord("3")):
-                selected_palette = key - ord("0")
+                palette_selector.selected = key - ord("0")
     finally:
         tracker.close()
         camera.release()
