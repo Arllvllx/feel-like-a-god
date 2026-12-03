@@ -392,10 +392,10 @@ def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
     )
     cv2.putText(
         frame,
-        "1 / 2 / 3: SELECT COLOR THEME   |   H: HIDE / SHOW",
+        "HOLD 1 / 2 / 3 FINGERS OR PRESS 1 / 2 / 3: COLOR   |   H: HIDE",
         (left + 14, top + 49),
         font,
-        0.42,
+        0.34,
         palette["core"],
         1,
         cv2.LINE_AA,

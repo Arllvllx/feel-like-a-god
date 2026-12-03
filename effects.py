@@ -12,6 +12,7 @@ from config import (
     PINCH_MAX_DURATION,
     PINCH_RELEASE_RATIO,
     PINCH_START_RATIO,
+    PALETTE_POSE_HOLD,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
     SPREAD_FULL_RATIO,
@@ -120,3 +121,44 @@ class HudEffects:
     @property
     def assembly_progress(self) -> float:
         return min(1.0, self.assembly_elapsed / ASSEMBLY_DURATION)
+
+
+@dataclass
+class PaletteSelector:
+    """Switch themes after a steady finger pose, with blast protection."""
+
+    selected: int = 0
+    candidate: int | None = None
+    candidate_elapsed: float = 0.0
+    awaiting_open_hand: bool = False
+
+    def update(self, finger_count: int, dt: float, blocked: bool = False) -> int:
+        if blocked:
+            self.awaiting_open_hand = True
+            self.candidate = None
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        if self.awaiting_open_hand:
+            if finger_count in (4, 5):
+                self.awaiting_open_hand = False
+            self.candidate = None
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        if finger_count not in (1, 2, 3):
+            self.candidate = None
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        if finger_count != self.candidate:
+            self.candidate = finger_count
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        self.candidate_elapsed += max(0.0, dt)
+        if self.candidate_elapsed >= PALETTE_POSE_HOLD:
+            self.selected = finger_count
+            self.candidate = None
+            self.candidate_elapsed = 0.0
+        return self.selected

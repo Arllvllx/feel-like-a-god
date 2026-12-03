@@ -5,7 +5,7 @@ import time
 import cv2
 
 from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, PALETTES, WINDOW_NAME
-from effects import HudEffects
+from effects import HudEffects, PaletteSelector
 from hud_renderer import draw_hud, draw_no_target, draw_telemetry, draw_tutorial
 from tracker import HandTracker
 
@@ -23,6 +23,7 @@ def main() -> None:
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
 
     effects_by_hand: dict[str, HudEffects] = {}
+    palette_selector = PaletteSelector()
     selected_palette = 0
     tutorial_visible = True
     previous_time = time.perf_counter()
@@ -45,15 +46,34 @@ def main() -> None:
             )
 
             hands = tracker.process(frame)
-            palette = PALETTES[selected_palette]
-
             current_ids = set()
-            dominant_state = "NO TARGET"
             for hand in hands:
                 hand_id = hand.handedness
                 current_ids.add(hand_id)
                 effects = effects_by_hand.setdefault(hand_id, HudEffects())
                 effects.update(hand, dt)
+
+            for hand_id in set(effects_by_hand) - current_ids:
+                del effects_by_hand[hand_id]
+
+            if hands:
+                primary_hand = max(hands, key=lambda hand: hand.palm_size)
+                blast_in_progress = any(
+                    effects.cooldown_remaining > 0 or effects.fist_started is not None
+                    for effects in effects_by_hand.values()
+                )
+                selected_palette = palette_selector.update(
+                    primary_hand.finger_count,
+                    dt,
+                    blocked=blast_in_progress,
+                )
+            else:
+                palette_selector.update(0, dt)
+            palette = PALETTES[selected_palette]
+
+            dominant_state = "NO TARGET"
+            for hand in hands:
+                effects = effects_by_hand[hand.handedness]
                 frame = draw_hud(frame, hand, effects, palette)
                 if (
                     dominant_state == "NO TARGET"
@@ -61,9 +81,6 @@ def main() -> None:
                     or (effects.state == "CHARGING" and dominant_state == "STANDBY")
                 ):
                     dominant_state = effects.state
-
-            for hand_id in set(effects_by_hand) - current_ids:
-                del effects_by_hand[hand_id]
 
             if not hands:
                 frame = draw_no_target(frame)
