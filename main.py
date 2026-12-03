@@ -4,9 +4,9 @@ import time
 
 import cv2
 
-from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, WINDOW_NAME
-from effects import HudEffects
-from hud_renderer import draw_hud, draw_no_target, draw_telemetry
+from config import CAMERA_HEIGHT, CAMERA_INDEX, CAMERA_WIDTH, PALETTES, WINDOW_NAME
+from effects import HudEffects, PaletteSelector
+from hud_renderer import draw_hud, draw_no_target, draw_telemetry, draw_tutorial
 from tracker import HandTracker
 
 
@@ -23,6 +23,8 @@ def main() -> None:
     camera.set(cv2.CAP_PROP_FRAME_HEIGHT, CAMERA_HEIGHT)
 
     effects_by_hand: dict[str, HudEffects] = {}
+    palette_selector = PaletteSelector()
+    tutorial_visible = True
     previous_time = time.perf_counter()
     smoothed_fps = 0.0
 
@@ -43,6 +45,13 @@ def main() -> None:
             )
 
             hands = tracker.process(frame)
+            if hands:
+                primary_hand = max(hands, key=lambda hand: hand.palm_size)
+                palette_selector.update(primary_hand.finger_count, dt)
+            else:
+                palette_selector.update(0, dt)
+            palette = PALETTES[palette_selector.selected]
+
             current_ids = set()
             dominant_state = "NO TARGET"
             for hand in hands:
@@ -50,7 +59,7 @@ def main() -> None:
                 current_ids.add(hand_id)
                 effects = effects_by_hand.setdefault(hand_id, HudEffects())
                 effects.update(hand, dt)
-                frame = draw_hud(frame, hand, effects)
+                frame = draw_hud(frame, hand, effects, palette)
                 if (
                     dominant_state == "NO TARGET"
                     or effects.state == "DISCHARGE"
@@ -63,12 +72,16 @@ def main() -> None:
 
             if not hands:
                 frame = draw_no_target(frame)
-            frame = draw_telemetry(frame, dominant_state, smoothed_fps)
+            frame = draw_telemetry(frame, dominant_state, smoothed_fps, palette)
+            if tutorial_visible:
+                frame = draw_tutorial(frame, palette)
             cv2.imshow(WINDOW_NAME, frame)
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
+            if key == ord("h"):
+                tutorial_visible = not tutorial_visible
     finally:
         tracker.close()
         camera.release()

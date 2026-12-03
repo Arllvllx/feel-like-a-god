@@ -6,16 +6,12 @@ import cv2
 import numpy as np
 
 from config import (
-    CRIMSON,
     DIM_CYAN,
-    ELECTRIC_CYAN,
-    GOLD,
     HUD_RADIUS_PALM_SCALE,
-    ICE_CYAN,
     MAX_HUD_RADIUS,
     MIN_HUD_RADIUS,
+    PALETTES,
     PANEL_BG,
-    WHITE,
 )
 from effects import HudEffects
 from tracker import PalmData
@@ -42,7 +38,9 @@ def _draw_segmented_ring(image, center, radius, count, start_angle, color, thick
         cv2.line(image, start, end, color, thickness, cv2.LINE_AA)
 
 
-def _draw_tick_marks(image, center, radius, count, start_angle, color, thickness):
+def _draw_tick_marks(
+    image, center, radius, count, start_angle, color, thickness
+):
     for index in range(count):
         angle = start_angle + index * 360.0 / count
         inner = radius - (8 if index % 5 == 0 else 4)
@@ -67,13 +65,13 @@ def _draw_poly(image, center, radius, sides, rotation, color, thickness):
     cv2.polylines(image, [points], True, color, thickness, cv2.LINE_AA)
 
 
-def _draw_gauge(image, center, radius, charge, thickness):
+def _draw_gauge(image, center, radius, charge, thickness, palette):
     cv2.ellipse(
-        image, center, (radius, radius), 0, -90, 270, DIM_CYAN, thickness, cv2.LINE_AA
+        image, center, (radius, radius), 0, -90, 270, palette["dim"], thickness, cv2.LINE_AA
     )
     if charge > 0.01:
         end_angle = -90 + 359.0 * charge
-        gauge_color = GOLD if charge < 0.72 else CRIMSON
+        gauge_color = palette["structure"] if charge < 0.72 else palette["alert"]
         cv2.ellipse(
             image,
             center,
@@ -116,12 +114,12 @@ def _draw_conduits(image, hand: PalmData, center, color, thickness):
         cv2.circle(image, point, max(2, thickness + 1), color, -1, cv2.LINE_AA)
 
 
-def _draw_shockwaves(image, center, base_radius, effects, thickness):
+def _draw_shockwaves(image, center, base_radius, effects, thickness, palette):
     for wave in effects.shockwaves:
         progress = min(1.0, wave.age / 0.8)
         radius = int(base_radius * (0.7 + progress * 1.8))
         alpha = 1.0 - progress
-        color = _scaled_color(ELECTRIC_CYAN, alpha)
+        color = _scaled_color(palette["bright"], alpha)
         cv2.circle(image, center, radius, color, thickness, cv2.LINE_AA)
         if radius > 8:
             _draw_poly(
@@ -129,7 +127,9 @@ def _draw_shockwaves(image, center, base_radius, effects, thickness):
             )
 
 
-def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
+def draw_hud(
+    frame, hand: PalmData, effects: HudEffects, palette=PALETTES[0]
+) -> np.ndarray:
     """Blend a translucent HUD over the camera frame and return the result."""
     overlay = np.zeros_like(frame)
     glow = np.zeros_like(frame)
@@ -148,22 +148,25 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
     if effects.state == "CHARGING":
         core_color = tuple(
             int(
-                ICE_CYAN[channel] * (1.0 - effects.charge_level)
-                + ELECTRIC_CYAN[channel] * effects.charge_level
+                palette["core"][channel] * (1.0 - effects.charge_level)
+                + palette["bright"][channel] * effects.charge_level
             )
             for channel in range(3)
         )
-        bracket_color = CRIMSON
+        bracket_color = palette["alert"]
     elif effects.state == "DISCHARGE":
-        core_color = WHITE
-        bracket_color = GOLD
+        core_color = palette["bright"]
+        bracket_color = palette["structure"]
     else:
-        core_color = ICE_CYAN
-        bracket_color = GOLD
+        core_color = palette["core"]
+        bracket_color = palette["structure"]
 
     if effects.flash > 0:
         core_color = tuple(
-            int(core_color[index] * (1.0 - effects.flash) + WHITE[index] * effects.flash)
+            int(
+                core_color[index] * (1.0 - effects.flash)
+                + palette["bright"][index] * effects.flash
+            )
             for index in range(3)
         )
 
@@ -174,7 +177,7 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
         int(radius * assembly_scale),
         12,
         effects.outer_angle,
-        GOLD,
+        palette["structure"],
         thickness,
     )
     _draw_segmented_ring(
@@ -187,7 +190,13 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
         thickness + 1,
     )
     _draw_tick_marks(
-        overlay, center, int(radius * 1.08), 48, effects.outer_angle, DIM_CYAN, thickness
+        overlay,
+        center,
+        int(radius * 1.08),
+        48,
+        effects.outer_angle,
+        palette["dim"],
+        thickness,
     )
     _draw_gauge(
         overlay,
@@ -195,9 +204,18 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
         int(radius * 1.18),
         effects.charge_level,
         thickness,
+        palette,
     )
 
-    _draw_poly(overlay, center, radius * 0.67, 6, effects.inner_angle, GOLD, thickness)
+    _draw_poly(
+        overlay,
+        center,
+        radius * 0.67,
+        6,
+        effects.inner_angle,
+        palette["structure"],
+        thickness,
+    )
     _draw_poly(
         overlay,
         center,
@@ -219,7 +237,7 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
         overlay,
         center,
         max(2, int(radius * 0.07)),
-        WHITE,
+        palette["bright"],
         -1,
         cv2.LINE_AA,
     )
@@ -228,8 +246,8 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
     if effects.state == "CHARGING":
         _draw_conduits(overlay, hand, center, core_color, thickness)
 
-    _draw_shockwaves(overlay, center, radius, effects, thickness)
-    _draw_hand_readout(overlay, hand, radius, thickness, effects.charge_level)
+    _draw_shockwaves(overlay, center, radius, effects, thickness, palette)
+    _draw_hand_readout(overlay, hand, radius, thickness, effects.charge_level, palette)
 
     cv2.circle(glow, center, radius, core_color, max(5, thickness * 4), cv2.LINE_AA)
     cv2.circle(glow, center, max(5, radius // 4), core_color, thickness * 5, cv2.LINE_AA)
@@ -238,7 +256,7 @@ def draw_hud(frame, hand: PalmData, effects: HudEffects) -> np.ndarray:
 
 
 def _draw_hand_readout(
-    image, hand: PalmData, radius: int, thickness: int, charge_level: float
+    image, hand: PalmData, radius: int, thickness: int, charge_level: float, palette
 ) -> None:
     height, width = image.shape[:2]
     x = max(8, min(width - 125, hand.center[0] + radius + 16))
@@ -249,7 +267,7 @@ def _draw_hand_readout(
         (x, y),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.42,
-        ICE_CYAN,
+        palette["core"],
         max(1, thickness),
         cv2.LINE_AA,
     )
@@ -259,18 +277,20 @@ def _draw_hand_readout(
         (x, y + 18),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.42,
-        GOLD,
+        palette["structure"],
         max(1, thickness),
         cv2.LINE_AA,
     )
 
 
-def draw_telemetry(frame, state: str, fps: float) -> np.ndarray:
+def draw_telemetry(
+    frame, state: str, fps: float, palette=PALETTES[0]
+) -> np.ndarray:
     """Draw a small fixed-position suit status panel."""
     panel = frame.copy()
-    cv2.rectangle(panel, (14, 14), (258, 104), PANEL_BG, -1)
+    cv2.rectangle(panel, (14, 14), (258, 127), PANEL_BG, -1)
     frame = cv2.addWeighted(panel, 0.62, frame, 0.38, 0)
-    accent = CRIMSON if state == "DISCHARGE" else GOLD
+    accent = palette["alert"] if state == "DISCHARGE" else palette["structure"]
     cv2.line(frame, (14, 14), (92, 14), accent, 2, cv2.LINE_AA)
     cv2.putText(
         frame,
@@ -278,7 +298,7 @@ def draw_telemetry(frame, state: str, fps: float) -> np.ndarray:
         (25, 39),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.48,
-        ICE_CYAN,
+        palette["core"],
         1,
         cv2.LINE_AA,
     )
@@ -294,11 +314,21 @@ def draw_telemetry(frame, state: str, fps: float) -> np.ndarray:
     )
     cv2.putText(
         frame,
-        f"FPS: {fps:04.1f}",
-        (25, 89),
+        f"COLOR: {palette['name']}",
+        (25, 88),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.43,
-        WHITE,
+        palette["structure"],
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        f"FPS: {fps:04.1f}",
+        (25, 112),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.43,
+        palette["bright"],
         1,
         cv2.LINE_AA,
     )
@@ -319,6 +349,54 @@ def draw_no_target(frame) -> np.ndarray:
         cv2.FONT_HERSHEY_SIMPLEX,
         0.48,
         DIM_CYAN,
+        1,
+        cv2.LINE_AA,
+    )
+    return frame
+
+
+def draw_tutorial(frame, palette=PALETTES[0]) -> np.ndarray:
+    """Draw the gesture cheat sheet along the bottom edge of the frame."""
+    height, width = frame.shape[:2]
+    panel_width = min(680, width - 24)
+    panel_height = 66
+    left = (width - panel_width) // 2
+    top = height - panel_height - 14
+    panel = frame.copy()
+    cv2.rectangle(
+        panel,
+        (left, top),
+        (left + panel_width, top + panel_height),
+        PANEL_BG,
+        -1,
+    )
+    frame = cv2.addWeighted(panel, 0.76, frame, 0.24, 0)
+    cv2.line(
+        frame,
+        (left, top),
+        (left + min(110, panel_width), top),
+        palette["structure"],
+        2,
+        cv2.LINE_AA,
+    )
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(
+        frame,
+        "FIST -> OPEN: ENERGY BLAST",
+        (left + 14, top + 25),
+        font,
+        0.48,
+        palette["bright"],
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        frame,
+        "1 CRIMSON   2 EMERALD   3 VIOLET   |   H: HIDE / SHOW",
+        (left + 14, top + 49),
+        font,
+        0.42,
+        palette["core"],
         1,
         cv2.LINE_AA,
     )

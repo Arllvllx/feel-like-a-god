@@ -40,13 +40,18 @@ Show one or two hands in view and press `q` or `Esc` to quit.
 - **STANDBY:** Keep your hand visible and relaxed or partly open.
 - **CHARGING:** Spread your fingers wide. The reactor brightens, the power
   gauge rises, and energy conduits connect your fingertips to the palm.
-- **DISCHARGE:** Quickly pinch your thumb and index finger together, then
-  release. A repulsor shockwave fires; a short cooldown prevents repeated
-  triggers while pinching.
+- **DISCHARGE:** Hold a closed fist briefly, then open it to at least three
+  extended fingers. A repulsor shockwave fires; a short cooldown prevents
+  repeated blasts. A quick thumb-index pinch and release is also supported.
+- **COLOR PALETTES:** Hold up one, two, or three fingers to select the
+  corresponding palette (Crimson, Emerald, or Violet). Hold the pose briefly
+  for the change to register; the default Arc Cyan palette is used otherwise.
 - **NO TARGET:** Move your hand out of view.
 
 The on-screen vector readout shows the palm's orientation in degrees. The
-corner panel displays the active state and smoothed frame rate.
+corner panel displays the active state, selected palette, and smoothed frame
+rate. A bottom-of-screen tutorial lists the gestures; press `h` to hide or show
+it.
 
 ## How the math works
 

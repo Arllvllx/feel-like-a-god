@@ -8,9 +8,11 @@ from config import (
     CHARGING_SPREAD_RATIO,
     DISCHARGE_COOLDOWN,
     DISCHARGE_DURATION,
+    FIST_HOLD_DURATION,
     PINCH_MAX_DURATION,
     PINCH_RELEASE_RATIO,
     PINCH_START_RATIO,
+    PALETTE_POSE_HOLD,
     RING_BASE_SPEED,
     RING_CHARGE_SPEED,
     SPREAD_FULL_RATIO,
@@ -45,6 +47,7 @@ class HudEffects:
     discharge_remaining: float = 0.0
     cooldown_remaining: float = 0.0
     pinch_started: float | None = None
+    fist_started: float | None = None
     flash: float = 0.0
     shockwaves: list[Shockwave] = field(default_factory=list)
 
@@ -71,6 +74,7 @@ class HudEffects:
         self.outer_angle = (self.outer_angle - speed * 0.62 * dt) % 360.0
 
         self._update_pinch(hand.pinch_distance)
+        self._update_fist(hand.finger_count)
         if self.discharge_remaining > 0:
             self.state = "DISCHARGE"
         else:
@@ -96,6 +100,18 @@ class HudEffects:
             ):
                 self.trigger_discharge()
 
+    def _update_fist(self, finger_count: int) -> None:
+        if finger_count == 0:
+            if self.fist_started is None:
+                self.fist_started = self.elapsed
+        elif finger_count >= 3 and self.fist_started is not None:
+            if (
+                self.elapsed - self.fist_started >= FIST_HOLD_DURATION
+                and self.cooldown_remaining <= 0
+            ):
+                self.trigger_discharge()
+            self.fist_started = None
+
     def trigger_discharge(self) -> None:
         self.discharge_remaining = DISCHARGE_DURATION
         self.cooldown_remaining = DISCHARGE_COOLDOWN
@@ -105,3 +121,28 @@ class HudEffects:
     @property
     def assembly_progress(self) -> float:
         return min(1.0, self.assembly_elapsed / ASSEMBLY_DURATION)
+
+
+@dataclass
+class PaletteSelector:
+    """Require a steady one-, two-, or three-finger pose before changing color."""
+
+    selected: int = 0
+    candidate: int | None = None
+    candidate_elapsed: float = 0.0
+
+    def update(self, finger_count: int, dt: float) -> int:
+        if finger_count not in (1, 2, 3):
+            self.candidate = None
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        if finger_count != self.candidate:
+            self.candidate = finger_count
+            self.candidate_elapsed = 0.0
+            return self.selected
+
+        self.candidate_elapsed += max(0.0, dt)
+        if self.candidate_elapsed >= PALETTE_POSE_HOLD:
+            self.selected = finger_count
+        return self.selected

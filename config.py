@@ -8,6 +8,41 @@ WHITE = (235, 250, 255)
 DIM_CYAN = (105, 105, 45)
 PANEL_BG = (18, 27, 24)
 
+PALETTES = (
+    {
+        "name": "ARC CYAN",
+        "core": ICE_CYAN,
+        "bright": ELECTRIC_CYAN,
+        "structure": GOLD,
+        "alert": CRIMSON,
+        "dim": DIM_CYAN,
+    },
+    {
+        "name": "CRIMSON",
+        "core": (70, 75, 255),
+        "bright": (190, 210, 255),
+        "structure": (35, 155, 255),
+        "alert": (30, 30, 200),
+        "dim": (75, 55, 110),
+    },
+    {
+        "name": "EMERALD",
+        "core": (115, 255, 145),
+        "bright": (220, 255, 230),
+        "structure": (45, 220, 195),
+        "alert": (35, 105, 255),
+        "dim": (50, 105, 75),
+    },
+    {
+        "name": "VIOLET",
+        "core": (255, 125, 245),
+        "bright": (255, 220, 255),
+        "structure": (225, 155, 255),
+        "alert": (65, 75, 255),
+        "dim": (110, 70, 120),
+    },
+)
+
 CAMERA_INDEX = 0
 MAX_HANDS = 2
 CAMERA_WIDTH = 1280
@@ -21,6 +56,8 @@ PINCH_RELEASE_RATIO = 0.72
 PINCH_MAX_DURATION = 0.65
 DISCHARGE_COOLDOWN = 1.4
 DISCHARGE_DURATION = 0.55
+FIST_HOLD_DURATION = 0.12
+PALETTE_POSE_HOLD = 0.35
 
 ASSEMBLY_DURATION = 0.35
 RING_BASE_SPEED = 38.0

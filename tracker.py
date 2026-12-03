@@ -9,6 +9,19 @@ import mediapipe as mp
 from config import MAX_HANDS
 
 
+def count_extended_fingers(points: list[tuple[float, float]]) -> int:
+    """Count fingers whose tips extend farther from the wrist than their joints."""
+    wrist = points[0]
+    extended = sum(
+        math.dist(points[tip], wrist) > math.dist(points[pip], wrist) * 1.12
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
+    )
+    thumb_extended = (
+        math.dist(points[4], wrist) > math.dist(points[3], wrist) * 1.12
+    )
+    return extended + thumb_extended
+
+
 @dataclass
 class PalmData:
     """Measurements and screen coordinates for one detected hand."""
@@ -19,6 +32,7 @@ class PalmData:
     spread_ratio: float
     fingertips: dict[str, tuple[int, int]]
     pinch_distance: float
+    finger_count: int
     handedness: str
 
 
@@ -44,6 +58,9 @@ class HandTracker:
         hands = []
         handedness_results = result.multi_handedness or []
         for index, landmarks in enumerate(result.multi_hand_landmarks):
+            normalized_points = [
+                (point.x, point.y) for point in landmarks.landmark
+            ]
             points = [
                 (int(point.x * width), int(point.y * height))
                 for point in landmarks.landmark
@@ -70,6 +87,8 @@ class HandTracker:
             if index < len(handedness_results):
                 handedness = handedness_results[index].classification[0].label
 
+            finger_count = count_extended_fingers(normalized_points)
+
             hands.append(
                 PalmData(
                     center=center,
@@ -89,6 +108,7 @@ class HandTracker:
                         )
                     },
                     pinch_distance=math.dist(points[4], points[8]) / palm_size,
+                    finger_count=finger_count,
                     handedness=handedness,
                 )
             )
